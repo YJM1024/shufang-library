@@ -668,23 +668,23 @@ body.is-resizing {
 
 .toc-row {
   display: grid;
-  grid-template-columns: 23px minmax(0, 1fr) 9px;
+  grid-template-columns: 14px minmax(0, 1fr) 9px;
   scroll-margin-top: 130px;
   scroll-margin-bottom: 40px;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
-  padding: 7px 26px 7px 9px;
+  padding: 7px 26px 7px 22px;
   border-left: 2px solid transparent;
   border-radius: 4px;
   color: var(--toc-text);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.5;
   text-decoration: none;
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .toc-row--plain {
-  grid-template-columns: 23px minmax(0, 1fr);
+  grid-template-columns: 14px minmax(0, 1fr);
   padding-right: 9px;
   color: var(--toc-soft);
 }
@@ -702,9 +702,9 @@ body.is-resizing {
 .toc-row-no {
   align-self: center;
   font-family: var(--mono);
-  font-size: 8.5px;
-  letter-spacing: 0.02em;
-  text-align: right;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  text-align: left;
   color: var(--toc-soft);
 }
 
@@ -714,6 +714,8 @@ body.is-resizing {
 
 .toc-row-title {
   overflow: hidden;
+  font-family: var(--serif);
+  letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -754,69 +756,87 @@ body.is-resizing {
   position: relative;
 }
 
-.toc-item.has-children > .toc-row-wrap > .toc-row {
-  padding-left: 18px;
-}
-
 .toc-caret {
   position: absolute;
   top: 50%;
   left: 0;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 20px;
+  width: 24px;
+  height: 26px;
   padding: 0;
   transform: translateY(-50%);
   border: 0;
   background: none;
   color: var(--toc-soft);
-  font-size: 8px;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 0.75;
+  transition: color 0.16s ease, opacity 0.16s ease;
 }
 
 .toc-caret::before {
-  content: "▾";
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid currentColor;
+  transform-origin: 50% 40%;
+  transition: transform 0.18s ease;
 }
 
 .toc-item.is-collapsed .toc-caret::before {
-  content: "▸";
+  transform: rotate(-90deg);
 }
 
 .toc-caret:hover {
-  color: var(--accent);
+  color: var(--toc-strong);
   opacity: 1;
 }
 
 .toc-dot {
   position: absolute;
   top: 50%;
-  right: 9px;
-  width: 11px;
-  height: 11px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
   transform: translateY(-50%);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.toc-dot::before {
+  content: "";
+  width: 9px;
+  height: 9px;
   border: 1px solid var(--toc-soft);
   border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  opacity: 0.8;
-  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+  opacity: 0.55;
+  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
-.toc-dot:hover {
+.toc-item--child .toc-dot::before {
+  width: 7px;
+  height: 7px;
+}
+
+.toc-dot:hover::before {
   opacity: 1;
-  transform: translateY(-50%) scale(1.12);
+  transform: scale(1.15);
 }
 
-.toc-dot.is-read {
+.toc-dot.is-read::before {
   border-color: var(--accent);
   background: var(--accent);
+  opacity: 1;
 }
 
-.toc-dot.is-reading {
+.toc-dot.is-reading::before {
   border-color: var(--accent);
   background: conic-gradient(var(--accent) var(--p, 0%), transparent 0);
   opacity: 1;
@@ -828,7 +848,7 @@ body.is-resizing {
 
 .toc-children {
   margin: 0 0 6px;
-  padding-left: 20px;
+  padding-left: 24px;
   border-left: 1px solid var(--toc-line);
 }
 
@@ -837,10 +857,11 @@ body.is-resizing {
 }
 
 .toc-row--child {
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 5px;
-  padding: 4px 26px 4px 6px;
+  padding: 4px 26px 4px 0;
   font-size: 11px;
+  line-height: 1.55;
   color: var(--toc-soft);
 }
 
@@ -855,8 +876,8 @@ body.is-resizing {
 .toc-row-qno {
   align-self: center;
   font-family: var(--mono);
-  font-size: 7.5px;
-  letter-spacing: 0.02em;
+  font-size: 8px;
+  letter-spacing: 0.04em;
   text-align: right;
   color: var(--toc-soft);
   opacity: 0.85;
