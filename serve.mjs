@@ -4,8 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "site");
-const STATE_DIR = path.join(path.dirname(ROOT), "state");
+// 测试用 SHU_FANG_STATE_DIR 指向独立的目录，线上服务不设这个变量就写 library/state。
+const STATE_DIR = process.env.SHU_FANG_STATE_DIR
+  ? path.resolve(process.env.SHU_FANG_STATE_DIR)
+  : path.join(path.dirname(ROOT), "state");
 const STATE_FILE = path.join(STATE_DIR, "library.json");
+const BACKUP_FILE = path.join(STATE_DIR, "library.bak.json");
 const PORT = Number(process.env.PORT || 6187);
 const HOST = "127.0.0.1";
 const MAX_BODY = 2 * 1024 * 1024;
@@ -55,6 +59,34 @@ function readBody(request) {
   });
 }
 
+function stateTime(entry) {
+  if (!entry || typeof entry !== "object") return 0;
+  const stamp = typeof entry.updatedAt === "string" ? Date.parse(entry.updatedAt) : NaN;
+  return Number.isFinite(stamp) ? stamp : 0;
+}
+
+// 合并而不是覆盖：客户端只带回它自己知道的书，没带上的书一律保留，避免任何一个
+// 浏览器（尤其是存储为空的那个）把别的书的已读状态抹掉。
+function mergeBooks(previous, incoming) {
+  const merged = { ...(previous && typeof previous === "object" ? previous : {}) };
+  for (const [id, entry] of Object.entries(incoming || {})) {
+    if (!entry || typeof entry !== "object") continue;
+    const before = merged[id];
+    if (!before || stateTime(entry) >= stateTime(before)) merged[id] = entry;
+  }
+  return merged;
+}
+
+function readPreviousState() {
+  if (!fs.existsSync(STATE_FILE)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    return parsed && typeof parsed === "object" && parsed.books ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function handleState(request, response) {
   if (request.method === "GET" || request.method === "HEAD") {
     if (!fs.existsSync(STATE_FILE)) {
@@ -85,10 +117,21 @@ async function handleState(request, response) {
       return;
     }
     fs.mkdirSync(STATE_DIR, { recursive: true });
+    const previous = readPreviousState();
+    const merged = {
+      version: 1,
+      lastBook: typeof data.lastBook === "string" ? data.lastBook : previous?.lastBook ?? null,
+      books: mergeBooks(previous?.books, data.books),
+    };
     const temp = `${STATE_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(data, null, 2), "utf8");
+    fs.writeFileSync(temp, JSON.stringify(merged, null, 2), "utf8");
+    if (previous) {
+      try {
+        fs.copyFileSync(STATE_FILE, BACKUP_FILE);
+      } catch {}
+    }
     fs.renameSync(temp, STATE_FILE);
-    send(response, 200, JSON.stringify({ ok: true }), "application/json; charset=utf-8");
+    send(response, 200, JSON.stringify({ ok: true, books: Object.keys(merged.books).length }), "application/json; charset=utf-8");
     return;
   }
 
