@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "site");
@@ -13,6 +14,44 @@ const BACKUP_FILE = path.join(STATE_DIR, "library.bak.json");
 const PORT = Number(process.env.PORT || 6187);
 const HOST = "127.0.0.1";
 const MAX_BODY = 2 * 1024 * 1024;
+const BACKUP_DIR = path.join(STATE_DIR, "backups");
+const TOKEN_FILE = path.join(STATE_DIR, "write-token");
+
+// 阅读状态只允许书房页面自己写：页面从 HTML 里的 meta 拿到写令牌，脚本没有令牌就写不进来。
+// 令牌落在 state/ 里，重启服务不变，所以开着的页面刷新前不会失效。
+function loadWriteToken() {
+  try {
+    const saved = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+    if (saved) return saved;
+  } catch {}
+  const token = crypto.randomBytes(16).toString("hex");
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(TOKEN_FILE, token, "utf8");
+  return token;
+}
+
+const WRITE_TOKEN = loadWriteToken();
+
+function writeTokenFromRequest(request) {
+  const url = new URL(request.url || "/", "http://internal");
+  return url.searchParams.get("t") || request.headers["x-state-write-token"] || "";
+}
+
+// 双保险：写请求必须来自本站页面（同源），并带上页面里的写令牌。
+function requestComesFromPage(request) {
+  const host = request.headers.host;
+  if (!host) return false;
+  const expected = `http://${host}`;
+  const origin = request.headers.origin;
+  const referer = request.headers.referer;
+  const fromPage = typeof origin === "string"
+    ? origin === expected
+    : typeof referer === "string" && referer.startsWith(`${expected}/`);
+  if (!fromPage) return false;
+  const site = request.headers["sec-fetch-site"];
+  if (site && site !== "same-origin") return false;
+  return true;
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -104,6 +143,10 @@ async function handleState(request, response) {
   }
 
   if (request.method === "PUT" || request.method === "POST") {
+    if (!requestComesFromPage(request) || writeTokenFromRequest(request) !== WRITE_TOKEN) {
+      send(response, 403, JSON.stringify({ error: "state writes are only accepted from the book page" }), "application/json; charset=utf-8");
+      return;
+    }
     const raw = await readBody(request);
     let data;
     try {
@@ -128,6 +171,14 @@ async function handleState(request, response) {
     if (previous) {
       try {
         fs.copyFileSync(STATE_FILE, BACKUP_FILE);
+      } catch {}
+      try {
+        const day = new Date().toISOString().slice(0, 10);
+        const daily = path.join(BACKUP_DIR, `library-${day}.json`);
+        if (!fs.existsSync(daily)) {
+          fs.mkdirSync(BACKUP_DIR, { recursive: true });
+          fs.copyFileSync(STATE_FILE, daily);
+        }
       } catch {}
     }
     fs.renameSync(temp, STATE_FILE);
@@ -164,6 +215,20 @@ const server = http.createServer(async (request, response) => {
     const extension = path.extname(filePath).toLowerCase();
     const type = MIME[extension] || "application/octet-stream";
     const stat = fs.statSync(filePath);
+
+    // 只在站点首页注入写令牌；页面据此才能写阅读状态。
+    if (pathname === "/index.html") {
+      const html = fs
+        .readFileSync(filePath, "utf8")
+        .replace(/<\/head>/i, `<meta name="state-write-token" content="${WRITE_TOKEN}"></head>`);
+      response.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Length": Buffer.byteLength(html),
+        "Cache-Control": "no-store",
+      });
+      response.end(request.method === "HEAD" ? "" : html);
+      return;
+    }
 
     response.writeHead(200, {
       "Content-Type": type,

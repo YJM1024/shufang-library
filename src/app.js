@@ -9,6 +9,13 @@ const SETTINGS_KEY = "shufang.settings.v1";
 const SIZE_MIN = 15;
 const SIZE_MAX = 21;
 
+// 服务端在站点首页注入写令牌；只有带着它的页面请求才能改阅读状态。
+const STATE_WRITE_TOKEN = $('meta[name="state-write-token"]')?.getAttribute("content") || "";
+
+function stateWriteUrl() {
+  return STATE_WRITE_TOKEN ? `/api/state?t=${encodeURIComponent(STATE_WRITE_TOKEN)}` : "/api/state";
+}
+
 const els = {
   boot: $("#boot"),
   bootError: $("#boot-error"),
@@ -172,7 +179,7 @@ let remoteTimer = 0;
 async function pushState() {
   if (window.__shufangNoFlush) return;
   try {
-    await fetch("/api/state", {
+    await fetch(stateWriteUrl(), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.store),
@@ -196,10 +203,10 @@ function flushRemoteState() {
   if (window.__shufangNoFlush) return;
   const body = JSON.stringify(state.store);
   if (navigator.sendBeacon) {
-    navigator.sendBeacon("/api/state", new Blob([body], { type: "application/json" }));
+    navigator.sendBeacon(stateWriteUrl(), new Blob([body], { type: "application/json" }));
     return;
   }
-  fetch("/api/state", {
+  fetch(stateWriteUrl(), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body,
