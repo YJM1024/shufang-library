@@ -889,6 +889,26 @@ body.is-resizing {
   background: var(--rail-toc);
 }
 
+/* 阅读状态写不进服务端时的提示，只在那一次保存失败后出现，成功即隐藏。 */
+.save-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 80;
+  margin: 0;
+  padding: 9px 15px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--toc-strong);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 30px rgba(27, 26, 23, 0.22);
+  pointer-events: none;
+}
+
 /* ---------- 右栏：阅读器 ---------- */
 
 .reader {

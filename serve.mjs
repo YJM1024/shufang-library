@@ -104,14 +104,47 @@ function stateTime(entry) {
   return Number.isFinite(stamp) ? stamp : 0;
 }
 
+// 已读只增不减：两处状态合并时，已读条目取并集，覆盖区间取并集，只有写入方明确
+// 标了“手动未读”的条目才允许从已读里去掉。这样旧标签页、旧存档再写回来也回滚不了。
+function unionIntervals(first, second) {
+  const source = [...(Array.isArray(first) ? first : []), ...(Array.isArray(second) ? second : [])];
+  const intervals = source
+    .filter((pair) => Array.isArray(pair) && pair.length === 2)
+    .map(([start, end]) => [Number(start), Number(end)])
+    .filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && end > start)
+    .sort((left, right) => left[0] - right[0]);
+  const merged = [];
+  for (const [start, end] of intervals) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1] + 0.0002) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
+function mergeEntry(previous, incoming) {
+  if (!previous) return incoming;
+  if (stateTime(incoming) < stateTime(previous)) return previous;
+  const manualUnread = new Set(Array.isArray(incoming.manualUnread) ? incoming.manualUnread : []);
+  const read = new Set([
+    ...(Array.isArray(previous.read) ? previous.read : []),
+    ...(Array.isArray(incoming.read) ? incoming.read : []),
+  ]);
+  for (const id of manualUnread) read.delete(id);
+  const coverage = { ...(previous.coverage && typeof previous.coverage === "object" ? previous.coverage : {}) };
+  for (const [id, intervals] of Object.entries(incoming.coverage || {})) {
+    coverage[id] = unionIntervals(coverage[id], intervals);
+  }
+  return { ...incoming, read: [...read], coverage, manualUnread: [...manualUnread] };
+}
+
 // 合并而不是覆盖：客户端只带回它自己知道的书，没带上的书一律保留，避免任何一个
 // 浏览器（尤其是存储为空的那个）把别的书的已读状态抹掉。
 function mergeBooks(previous, incoming) {
   const merged = { ...(previous && typeof previous === "object" ? previous : {}) };
   for (const [id, entry] of Object.entries(incoming || {})) {
     if (!entry || typeof entry !== "object") continue;
-    const before = merged[id];
-    if (!before || stateTime(entry) >= stateTime(before)) merged[id] = entry;
+    merged[id] = mergeEntry(merged[id], entry);
   }
   return merged;
 }
@@ -144,6 +177,13 @@ async function handleState(request, response) {
 
   if (request.method === "PUT" || request.method === "POST") {
     if (!requestComesFromPage(request) || writeTokenFromRequest(request) !== WRITE_TOKEN) {
+      try {
+        fs.appendFileSync(
+          path.join(path.dirname(ROOT), ".tmp", "state-rejected.log"),
+          `${new Date().toISOString()} origin=${request.headers.origin || "-"} referer=${request.headers.referer || "-"} ua=${(request.headers["user-agent"] || "-").slice(0, 60)}\n`,
+          "utf8",
+        );
+      } catch {}
       send(response, 403, JSON.stringify({ error: "state writes are only accepted from the book page" }), "application/json; charset=utf-8");
       return;
     }

@@ -175,18 +175,36 @@ function serializeCoverage() {
 }
 
 let remoteTimer = 0;
+let saveNotice = null;
+
+function showSaveNotice() {
+  if (!saveNotice) {
+    saveNotice = document.createElement("p");
+    saveNotice.className = "save-notice";
+    saveNotice.textContent = "阅读状态未保存，刷新页面后重试";
+    document.body.appendChild(saveNotice);
+  }
+  saveNotice.hidden = false;
+}
+
+function hideSaveNotice() {
+  if (saveNotice) saveNotice.hidden = true;
+}
 
 async function pushState() {
   if (window.__shufangNoFlush) return;
   try {
-    await fetch(stateWriteUrl(), {
+    const response = await fetch(stateWriteUrl(), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.store),
       keepalive: true,
     });
+    if (response.ok) hideSaveNotice();
+    else showSaveNotice();
   } catch (error) {
     console.warn("state sync failed", error);
+    showSaveNotice();
   }
 }
 
@@ -203,7 +221,7 @@ function flushRemoteState() {
   if (window.__shufangNoFlush) return;
   const body = JSON.stringify(state.store);
   if (navigator.sendBeacon) {
-    navigator.sendBeacon(stateWriteUrl(), new Blob([body], { type: "application/json" }));
+    if (!navigator.sendBeacon(stateWriteUrl(), new Blob([body], { type: "application/json" }))) showSaveNotice();
     return;
   }
   fetch(stateWriteUrl(), {
@@ -211,7 +229,9 @@ function flushRemoteState() {
     headers: { "Content-Type": "application/json" },
     body,
     keepalive: true,
-  }).catch(() => {});
+  }).then((response) => {
+    if (!response.ok) showSaveNotice();
+  }).catch(() => showSaveNotice());
 }
 
 async function hydrateStore() {
